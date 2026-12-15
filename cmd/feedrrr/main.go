@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"os/user"
 	"strings"
 	"syscall"
 
@@ -60,7 +61,7 @@ func main() {
 		slog.Warn(err.Error())
 	}
 
-	slog.Info("Starting up", "version", Version, "gitHash", GitHash)
+	logStartup()
 	slog.Debug("Using slog with specified level", "loglevel", logLevel)
 
 	if configFileOverride != "" {
@@ -123,4 +124,34 @@ func main() {
 		utility.HandleErr("Jobs still running at shutdown, their state may be stale (items could be resent)", err)
 	}
 	slog.Info("Shutdown complete")
+}
+
+func logStartup() {
+	wd, err := os.Getwd()
+	if err != nil {
+		panic(err)
+	}
+
+	currentUser, err := user.Current()
+	if err != nil {
+		panic(err)
+	}
+
+	hostname, err := os.Hostname()
+	if err != nil {
+		panic(err)
+	}
+
+	slog.Info("Starting up",
+		slog.String("working_dir", wd),
+		slog.Group("user",
+			slog.String("name", currentUser.Username),
+			slog.String("uid", currentUser.Uid),
+			slog.String("gid", currentUser.Gid),
+		),
+		"args", os.Args,
+		slog.String("hostname", hostname),
+		slog.Int("pid", os.Getpid()),
+		"version", Version, "gitHash", GitHash,
+	)
 }

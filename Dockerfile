@@ -1,4 +1,4 @@
-FROM docker.io/library/golang:alpine@sha256:fa3d596898d9f126af7c01d14ee7597bab3f39cccf392ef36b69fe77cd681f18 AS build
+FROM docker.io/library/golang:alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS build
 
 ARG VERSION="v0.0.1-docker"
 ARG GIT_HASH="0000000000000000000000000000000000000000"
@@ -11,23 +11,17 @@ RUN go mod download
 COPY . .
 
 # https://jerrynsh.com/3-easy-ways-to-add-version-flag-in-go/
-RUN go build -v -ldflags "-X 'main.Version=${VERSION}' -X 'main.GitHash=${GIT_HASH}'" -o /usr/local/bin/app ./cmd/feedrrr/main.go
+# timetzdata embeds the zone database, the scratch image has none for TZ= schedules
+RUN go build -v -tags timetzdata -ldflags "-X 'main.Version=${VERSION}' -X 'main.GitHash=${GIT_HASH}'" -o /usr/local/bin/app ./cmd/feedrrr/main.go
 
-FROM docker.io/library/alpine@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+FROM scratch
 
-ARG APP_WORKDIR="/var/opt/feedrrr"
-ARG RUN_UID="10021"
-ARG RUN_USER="feedrrr"
-
-RUN apk add --no-cache tzdata
-RUN mkdir -pv "${APP_WORKDIR}"
-RUN addgroup -g ${RUN_UID} ${RUN_USER} && \
-    adduser -h ${APP_WORKDIR} -u ${RUN_UID} -G ${RUN_USER} -s /bin/false -D ${RUN_USER} && \
-    chown -R ${RUN_USER}:${RUN_USER} "${APP_WORKDIR}"
-WORKDIR ${APP_WORKDIR}
+COPY --from=docker.io/library/alpine@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 
 COPY --from=build /usr/local/bin/app /usr/local/bin/feedrrr
 COPY contrib/config.empty.yml /etc/feedrrr/config.yml
-USER ${RUN_USER}
+COPY contrib/passwd /etc/passwd
 
-CMD ["feedrrr"]
+USER feedrrr
+
+ENTRYPOINT ["/usr/local/bin/feedrrr"]

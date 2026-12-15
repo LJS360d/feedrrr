@@ -34,6 +34,11 @@ func itemImages(item *gofeed.Item) []string {
 	c := imageCollector{base: baseURL(item.Link), seen: map[string]bool{}}
 
 	media := item.Extensions["media"]
+	thumbs := media["thumbnail"]
+	for _, group := range media["group"] {
+		thumbs = append(thumbs, group.Children["thumbnail"]...)
+	}
+
 	c.addMedia(media["content"])
 	for _, group := range media["group"] {
 		c.addMedia(group.Children["content"])
@@ -47,17 +52,14 @@ func itemImages(item *gofeed.Item) []string {
 	if len(c.urls) == 0 {
 		c.addHTML(item.Content)
 		c.addHTML(item.Description)
-		// e.g. itunes:image
-		if item.Image != nil {
+		// e.g. itunes:image; gofeed >= 1.7 also falls back to a media:thumbnail
+		// here, which is left to the largest-thumbnail tier below
+		if item.Image != nil && !isThumbnail(thumbs, item.Image.URL) {
 			c.add(item.Image.URL)
 		}
 	}
 
 	if len(c.urls) == 0 {
-		thumbs := media["thumbnail"]
-		for _, group := range media["group"] {
-			thumbs = append(thumbs, group.Children["thumbnail"]...)
-		}
 		c.addLargestThumbnail(thumbs)
 	}
 
@@ -109,6 +111,16 @@ func (c *imageCollector) addMedia(contents []ext.Extension) {
 		}
 		c.add(m.Attrs["url"])
 	}
+}
+
+func isThumbnail(thumbs []ext.Extension, raw string) bool {
+	raw = strings.TrimSpace(raw)
+	for _, m := range thumbs {
+		if strings.TrimSpace(m.Attrs["url"]) == raw {
+			return true
+		}
+	}
+	return false
 }
 
 // addLargestThumbnail adds the thumbnail with the largest declared area, or
