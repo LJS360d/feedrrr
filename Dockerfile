@@ -14,6 +14,10 @@ COPY . .
 # timetzdata embeds the zone database, the scratch image has none for TZ= schedules
 RUN go build -v -tags timetzdata -ldflags "-X 'main.Version=${VERSION}' -X 'main.GitHash=${GIT_HASH}'" -o /usr/local/bin/app ./cmd/feedrrr/main.go
 
+# scratch has no mkdir: prepare the workdir here so a fresh named volume mounted on
+# it inherits uid 10021 instead of root
+RUN mkdir -p /out/workdir
+
 FROM scratch
 
 COPY --from=docker.io/library/alpine@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
@@ -21,6 +25,8 @@ COPY --from=docker.io/library/alpine@sha256:69447917796609cfd4bc55d0e4989e311549
 COPY --from=build /usr/local/bin/app /usr/local/bin/feedrrr
 COPY contrib/config.empty.yml /etc/feedrrr/config.yml
 COPY contrib/passwd /etc/passwd
+COPY --from=build --chown=10021:10021 /out/workdir /var/opt/feedrrr
+WORKDIR /var/opt/feedrrr
 
 USER feedrrr
 
